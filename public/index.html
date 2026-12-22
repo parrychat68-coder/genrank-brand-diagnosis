@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>내 브랜드 AI 순위 진단 — AI가 우리 브랜드를 얼마나 추천할까?</title>
+<meta name="description" content="GenRank 데이터로 브랜드가 AI 답변에 얼마나 자주, 몇 순위로 등장하는지 진단합니다.">
+<style>
+  :root{
+    --bg:#0b0e17; --bg2:#11172a; --card:#161d33; --card2:#1c2542;
+    --line:#263056; --text:#eef1fb; --muted:#9aa6c7; --faint:#6b7699;
+    --accent:#6d8dff; --accent2:#38e1c6; --gold:#ffc857; --red:#ff7a90; --green:#4ade80;
+    --radius:18px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+    background:radial-gradient(1000px 500px at 80% -10%,#1d2a55 0%,transparent 60%),
+               radial-gradient(800px 400px at -10% 10%,#123a3a 0%,transparent 55%),var(--bg);
+    color:var(--text);min-height:100vh;line-height:1.55;
+  }
+  .wrap{max-width:920px;margin:0 auto;padding:28px 18px 60px}
+  header{text-align:center;padding:26px 0 8px}
+  .badge{display:inline-block;font-size:12px;letter-spacing:.08em;color:var(--accent2);
+    border:1px solid #1f4d46;background:#0f2b28;border-radius:999px;padding:4px 12px;margin-bottom:14px}
+  h1{font-size:clamp(28px,5.5vw,44px);line-height:1.2;font-weight:800}
+  h1 .grad{background:linear-gradient(90deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--muted);margin-top:12px;font-size:15px}
+  .searchbox{margin:28px auto 0;max-width:640px}
+  .searchrow{display:flex;gap:10px}
+  .searchrow input{
+    flex:1;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:14px;
+    color:var(--text);font-size:17px;padding:16px 18px;outline:none;
+  }
+  .searchrow input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(109,141,255,.25)}
+  .btn{
+    background:linear-gradient(135deg,var(--accent),#4a6cf7);color:#fff;border:0;border-radius:14px;
+    font-size:16px;font-weight:700;padding:0 26px;cursor:pointer;white-space:nowrap;
+  }
+  .btn:active{transform:translateY(1px)}
+  .btn:disabled{opacity:.55;cursor:wait}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px}
+  .chip{
+    background:var(--card);border:1px solid var(--line);color:var(--muted);border-radius:999px;
+    padding:7px 14px;font-size:13px;cursor:pointer;
+  }
+  .chip:hover{color:var(--text);border-color:var(--accent)}
+  .status{text-align:center;color:var(--muted);padding:36px 10px;font-size:15px}
+  .status .err{color:var(--red)}
+  .spinner{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--accent);
+    border-radius:50%;margin:0 auto 14px;animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  section{margin-top:26px}
+  h2{font-size:19px;font-weight:800;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+  h2 .hint{font-size:12px;color:var(--faint);font-weight:500}
+  .card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);
+    border-radius:var(--radius);padding:20px}
+  .candidates{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+  .cand{text-align:left;cursor:pointer;color:var(--text);width:100%}
+  .cand:hover{border-color:var(--accent)}
+  .cand .name{font-size:18px;font-weight:800}
+  .cand .meta{color:var(--muted);font-size:13px;margin-top:4px}
+  .cand .cats{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px}
+  .tag{font-size:12px;background:#101830;border:1px solid var(--line);color:var(--muted);
+    border-radius:999px;padding:3px 10px}
+  .hero{display:grid;grid-template-columns:190px 1fr;gap:22px;align-items:center}
+  @media(max-width:620px){.hero{grid-template-columns:1fr;text-align:center}}
+  .score-ring{position:relative;width:170px;height:170px;margin:0 auto}
+  .score-ring svg{transform:rotate(-90deg)}
+  .score-num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .score-num b{font-size:46px;line-height:1}
+  .score-num span{color:var(--muted);font-size:13px;margin-top:4px}
+  .grade{display:inline-block;margin-top:8px;font-weight:800;font-size:14px;padding:3px 14px;border-radius:999px}
+  .score-basis{color:var(--muted);font-size:12.5px;margin-top:10px;line-height:1.6}
+  .score-basis b{color:var(--accent2)}
+  .score-how{margin-top:6px;font-size:12px;color:var(--faint)}
+  .score-how summary{cursor:pointer;color:var(--muted)}
+  .score-how p{margin-top:6px;line-height:1.65;text-align:left}
+  .brand-name{font-size:28px;font-weight:800}
+  .brand-desc{color:var(--muted);font-size:14px;margin-top:6px}
+  .brand-desc a{color:var(--accent)}
+  .statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:16px}
+  .stat{background:#101830;border:1px solid var(--line);border-radius:14px;padding:13px 14px}
+  .stat .v{font-size:20px;font-weight:800}
+  .stat .k{color:var(--faint);font-size:12px;margin-top:2px}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:12px;
+    padding:12px 4px;border-bottom:1px solid #202a4d}
+  .row:last-child{border-bottom:0}
+  .row .main{min-width:0}
+  .row .title{font-weight:700;font-size:15px;overflow-wrap:anywhere}
+  .row .desc{color:var(--faint);font-size:12.5px;margin-top:2px}
+  .row .side{text-align:right;white-space:nowrap}
+  .rank{font-size:19px;font-weight:800;color:var(--accent2)}
+  .rank small{color:var(--faint);font-size:12px;font-weight:500}
+  .bar{height:8px;background:#101830;border-radius:99px;overflow:hidden;margin-top:8px}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:99px}
+  .q{padding:14px 4px;border-bottom:1px solid #202a4d}
+  .q:last-child{border-bottom:0}
+  .q .qt{font-weight:600;font-size:15px}
+  .q .qm{color:var(--muted);font-size:13px;margin-top:5px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .model{font-size:11.5px;border:1px solid var(--line);background:#101830;color:var(--muted);
+    border-radius:999px;padding:2px 9px}
+  .model b{color:var(--accent2)}
+  .model.zero b{color:var(--faint)}
+  .pct{font-weight:800}
+  .good{color:var(--green)} .mid{color:var(--gold)} .bad{color:var(--red)}
+  .comp{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+  .comp button{
+    text-align:left;background:#101830;border:1px solid var(--line);border-radius:14px;
+    padding:14px;color:var(--text);cursor:pointer;font:inherit;
+  }
+  .comp button:hover{border-color:var(--accent)}
+  .comp .n{font-weight:800;font-size:16px}
+  .comp .m{color:var(--muted);font-size:12.5px;margin-top:4px}
+  .crawler{display:flex;flex-wrap:wrap;gap:8px}
+  .crawl{border-radius:12px;padding:10px 14px;font-size:13.5px;border:1px solid var(--line);background:#101830}
+  .crawl b{display:block;font-size:14px}
+  .open{color:var(--green)} .closed{color:var(--red)}
+  .tips{margin-top:14px;display:grid;gap:9px}
+  .tip{display:flex;gap:10px;background:#101830;border:1px solid var(--line);border-radius:12px;
+    padding:12px 14px;font-size:14px;color:#d6ddf5}
+  .tip .ic{flex:none}
+  .share{display:flex;gap:10px;flex-wrap:wrap}
+  .share .btn{padding:13px 22px;font-size:15px}
+  .ghost{background:var(--card);border:1px solid var(--line);color:var(--text)}
+  .trend-note{color:var(--muted);font-size:13px;margin-top:8px}
+  .trend-table-wrap{margin-top:14px;overflow-x:auto}
+  .trend-table{width:100%;border-collapse:collapse;font-size:13.5px;min-width:340px}
+  .trend-table th{color:var(--faint);font-weight:600;text-align:right;padding:8px 10px;
+    border-bottom:1px solid var(--line);white-space:nowrap}
+  .trend-table th:first-child{text-align:left}
+  .trend-table td{padding:9px 10px;border-bottom:1px solid #1a2342;text-align:right;
+    color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .trend-table td:first-child{text-align:left;color:var(--text)}
+  .trend-table tr:last-child td{border-bottom:none}
+  .trend-table td.rank-cell{color:var(--text);font-weight:800}
+  .trend-table .up{color:var(--green)} .trend-table .down{color:var(--red)}
+  .trend-table .flat{color:var(--faint)}
+  footer{margin-top:44px;text-align:center;color:var(--faint);font-size:13px;line-height:1.8}
+  footer a{color:var(--muted)}
+  .hidden{display:none}
+
+  .mchart{display:grid;gap:11px}
+  .mrow{display:grid;grid-template-columns:170px 1fr 190px;gap:12px;align-items:center}
+  .mrow .mname{font-weight:700;font-size:14px;overflow-wrap:anywhere}
+  .mrow .mval{text-align:right;color:var(--muted);font-size:13px;white-space:nowrap}
+  .mrow .mval b{color:var(--text);font-size:15px}
+  .mtrack{height:14px;background:#101830;border:1px solid #202a4d;border-radius:99px;overflow:hidden}
+  .mtrack i{display:block;height:100%;border-radius:99px;min-width:0;transition:width .5s ease}
+  .mnote{color:var(--faint);font-size:12.5px;margin-top:12px}
+  .qmodels{display:grid;gap:6px;margin-top:10px}
+  .qmodel{display:grid;grid-template-columns:128px 1fr 96px;gap:10px;align-items:center;font-size:12.5px}
+  .qmodel .qn{color:var(--muted);font-weight:600;overflow-wrap:anywhere}
+  .qmodel .qv{text-align:right;color:var(--muted);white-space:nowrap}
+  .qmodel .qv b{color:var(--accent2)}
+  .qmodel.zero .qn,.qmodel.zero .qv{color:var(--faint)}
+  .qtrack{height:9px;background:#101830;border-radius:99px;overflow:hidden}
+  .qtrack i{display:block;height:100%;border-radius:99px}
+  @media(max-width:620px){
+    .mrow{grid-template-columns:104px 1fr;gap:8px}
+    .mrow .mval{grid-column:2;text-align:left;font-size:12px}
+    .qmodel{grid-template-columns:92px 1fr 82px;gap:7px;font-size:11.5px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="badge">GENRANK 데이터 기반 · 최근 4주</div>
+    <h1>내 브랜드 <span class="grad">AI 순위 진단</span></h1>
+    <p class="sub">사람들이 AI에게 추천을 물어볼 때, 우리 브랜드는 얼마나 자주·몇 순위로 등장할까요?<br>
+    브랜드명을 검색하면 AI 답변 속 존재감을 진단해 드립니다.</p>
+    <form class="searchbox" id="searchForm">
+      <div class="searchrow">
+        <input id="q" type="search" placeholder="브랜드명 입력 (예: 카카오뱅크)" autocomplete="off" aria-label="브랜드명">
+        <button class="btn" id="searchBtn" type="submit">진단하기</button>
+      </div>
+      <div class="chips" id="sampleChips"></div>
+    </form>
+  </header>
+
+  <main id="main">
+    <div class="status" id="status">브랜드를 검색하거나 위 샘플을 눌러 진단을 시작해보세요.</div>
+    <div id="result"></div>
+  </main>
+
+  <footer>
+    데이터 출처: <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank</a> (genrank.com) ·
+    여러 AI 서비스에 반복 질문해 브랜드 언급을 측정한 최근 4주 데이터입니다.<br>
+    본 서비스는 GenRank 개발·영상 공모전 2027 출품작입니다.
+  </footer>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = (n) => (n == null ? '-' : Number(n).toLocaleString('ko-KR'));
+const pct = (r) => (r == null ? '-' : (r * 100).toFixed(1) + '%');
+
+const SAMPLES = ['카카오뱅크', '토스뱅크', '배달의민족', '쿠팡'];
+$('#sampleChips').innerHTML = SAMPLES.map(
+  (s) => `<button type="button" class="chip" data-sample="${esc(s)}">${esc(s)}</button>`).join('');
+document.querySelectorAll('[data-sample]').forEach((b) =>
+  b.addEventListener('click', () => { $('#q').value = b.dataset.sample; search(b.dataset.sample); }));
+
+let lastDiagnosis = null; // 공유 텍스트용
+
+function setStatus(html) { $('#status').innerHTML = html; $('#status').classList.remove('hidden'); }
+function clearStatus() { $('#status').classList.add('hidden'); }
+function loading(msg) {
+  $('#result').innerHTML = '';
+  setStatus(`<div class="spinner"></div>${esc(msg)}`);
+}
+function showError(msg) {
+  $('#result').innerHTML = '';
+  setStatus(`<span class="err">⚠️ ${esc(msg)}</span>`);
+}
+
+async function api(path) {
+  const res = await fetch(path);
+  let data = null;
+  try { data = await res.json(); } catch (_) {}
+  if (!res.ok) {
+    throw new Error((data && data.message) || `요청에 실패했습니다. (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+$('#searchForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const q = $('#q').value.trim();
+  if (q) search(q);
+});
+
+async function search(q) {
+  loading(`‘${q}’ 브랜드를 찾고 있어요…`);
+  try {
+    const data = await api('/api/search?q=' + encodeURIComponent(q));
+    const entities = data.entities || [];
+    if (!entities.length) {
+      return showError(`‘${q}’ 브랜드를 찾지 못했어요. 다른 이름으로 검색해보세요.`);
+    }
+    if (entities.length === 1) return diagnose(entities[0].id);
+    renderCandidates(q, entities);
+  } catch (e) { showError(e.message); }
+}
+
+function renderCandidates(q, entities) {
+  clearStatus();
+  $('#result').innerHTML = `
+    <section>
+      <h2>어떤 브랜드인가요? <span class="hint">‘${esc(q)}’ 검색 결과 ${entities.length}개</span></h2>
+      <div class="candidates">
+        ${entities.map((e) => `
+          <button type="button" class="card cand" data-id="${esc(e.id)}">
+            <div class="name">${esc(e.name)}</div>
+            <div class="meta">
+              ${e.website ? esc(e.website) + ' · ' : ''}
+              AI 답변 등장률 ${pct(e.score_summary?.inclusion_rate_4w)} ·
+              언급 ${num(e.score_summary?.mentions_4w)}회
+            </div>
+            <div class="cats">${(e.categories || []).slice(0, 4)
+              .map((c) => `<span class="tag">${esc(c.name_ko)}</span>`).join('')}</div>
+          </button>`).join('')}
+      </div>
+    </section>`;
+  document.querySelectorAll('.cand').forEach((b) =>
+    b.addEventListener('click', () => diagnose(b.dataset.id)));
+}
+
+async function diagnose(id) {
+  loading('AI 답변 데이터를 분석하고 있어요…');
+  try {
+    const data = await api('/api/overview?id=' + encodeURIComponent(id));
+    renderDiagnosis(data);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } catch (e) { showError(e.message); }
+}
+
+// 가중 점수는 주요 업종 질문(등장률이 높은 편)이 중심이라 전체 등장률보다 높게 나온다.
+// 그래서 등급 구간을 기존(70/50/35/20)보다 위로 조정했다. (샘플: 쿠팡 92 S, 토스 83·카카오뱅크 80 A, 배달의민족 36 C)
+function gradeOf(score) {
+  if (score >= 85) return { label: 'S · AI 추천 강자', color: '#38e1c6', bg: '#0f2b28' };
+  if (score >= 70) return { label: 'A · 존재감 확실', color: '#4ade80', bg: '#12291a' };
+  if (score >= 50) return { label: 'B · 성장 중', color: '#ffc857', bg: '#2b2210' };
+  if (score >= 30) return { label: 'C · 아직 약함', color: '#ffb37a', bg: '#2b1d10' };
+  return { label: 'D · AI가 잘 모름', color: '#ff7a90', bg: '#2b1219' };
+}
+
+// ---- AI 존재감 점수: 주요 업종 질문 중심 가중 평균 ----
+// 전체 질문에 같은 가중치를 주면 엉뚱한 업종 질문까지 섞여 점수가 희석된다.
+// 그래서 주요 업종과 관련된 질문에 큰 가중치를 줘서 "본업에서 AI가 얼마나 추천하는가"를 잰다.
+const GENERIC_TOKENS = new Set(['services', 'service', 'software', 'products', 'product',
+  'orgs', 'best', 'general', 'ko', 'the', 'and', 'for', 'offer', 'apps', 'app']);
+function coreTokens(key) {
+  return new Set(String(key || '').toLowerCase().split('-')
+    .filter((t) => t && !GENERIC_TOKENS.has(t) && !/^\d+$/.test(t)));
+}
+// 주요 업종: 세부(level 3) 카테고리 중 언급이 가장 많은 업종.
+// 단, 세부 카테고리 언급이 상위(level 2) 업종에 비해 너무 적으면(25% 미만)
+// 그 세부 카테고리는 본업이 아니므로 상위 업종을 주요 업종으로 본다.
+// (예: 배달의민족은 level 3 최고가 '코딩 부트캠프' 언급 2회뿐이라 level 2 '음식 배달 및 밀키트'를 택함)
+function pickMainCategory(categories) {
+  const byMentions = (cs) => cs.length ? [...cs].sort((a, b) =>
+    ((b.mentions_4w ?? 0) - (a.mentions_4w ?? 0)) ||
+    ((b.questions ?? 0) - (a.questions ?? 0)) ||
+    ((a.rank ?? 9999) - (b.rank ?? 9999)))[0] : null;
+  const cats = categories || [];
+  const main3 = byMentions(cats.filter((c) => c.level === 3));
+  const main2 = byMentions(cats.filter((c) => c.level === 2));
+  if (main3 && main2 && (main3.mentions_4w ?? 0) < 0.25 * (main2.mentions_4w ?? 0)) return main2;
+  return main3 || main2 || byMentions(cats) || null;
+}
+function computeScore(data) {
+  const overallRate = data.entity?.score_summary?.inclusion_rate_4w ?? 0;
+  const mainCat = pickMainCategory(data.categories);
+  const questions = data.questions || [];
+  const fallback = { score: Math.round(overallRate * 100), weightedRate: overallRate,
+    overallRate, mainCat, mainRate: null, mainCount: 0, questionCount: 0, isFallback: true };
+  if (!mainCat || !questions.length) return fallback;
+  const mainTokens = coreTokens(mainCat.key);
+  const otherTokens = (data.categories || [])
+    .filter((c) => c.level === 3 && c !== mainCat)
+    .map((c) => coreTokens(c.key));
+  let num = 0, den = 0, mainNum = 0, mainDen = 0, mainCount = 0, used = 0;
+  for (const q of questions) {
+    const trials = (q.models || []).reduce((a, m) => a + (m.trials || 0), 0);
+    const mentions = (q.models || []).reduce((a, m) => a + (m.mentions || 0), 0);
+    const rate = trials > 0 ? mentions / trials : q.inclusion_rate_4w;
+    if (rate == null) continue;
+    const qTokens = coreTokens(q.slug);
+    const overlaps = (set) => [...qTokens].some((t) => set.has(t));
+    // 관련도 가중치: 주요 업종 질문 3, 다른 세부 업종 질문 1, 그 외 0.3
+    const relevance = overlaps(mainTokens) ? 3
+      : otherTokens.some(overlaps) ? 1 : 0.3;
+    const weight = relevance * Math.max(trials, 1); // 표본(시행 수)이 큰 질문일수록 더 반영
+    num += rate * weight;
+    den += weight;
+    used += 1;
+    if (relevance === 3) {
+      mainNum += rate * Math.max(trials, 1);
+      mainDen += Math.max(trials, 1);
+      mainCount += 1;
+    }
+  }
+  if (!den) return fallback;
+  const weightedRate = num / den;
+  return { score: Math.round(weightedRate * 100), weightedRate, overallRate, mainCat,
+    mainRate: mainDen ? mainNum / mainDen : null, mainCount,
+    questionCount: used, isFallback: false };
+}
+function pctClass(r) { return r >= 0.5 ? 'good' : r >= 0.25 ? 'mid' : 'bad'; }
+
+// week_start('2026-12-20')를 시간대 영향 없이 날짜 라벨로 변환
+function fmtWeekShort(weekStart) {
+  const m = String(weekStart || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${Number(m[2])}/${Number(m[3])}` : '-';
+}
+function fmtWeekFull(weekStart) {
+  const m = String(weekStart || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[1]}.${m[2]}.${m[3]}` : '-';
+}
+function sortedTrendPoints(points) {
+  return (points || []).filter((p) => p.rank != null)
+    .slice().sort((a, b) => String(a.week_start || '').localeCompare(String(b.week_start || '')));
+}
+
+function sparkline(points) {
+  // 순위는 낮을수록 좋음 → y축 반전
+  const pts = sortedTrendPoints(points);
+  if (pts.length < 2) return '';
+  const W = 640, H = 148, padX = 30, padTop = 24, padBottom = 30;
+  const ranks = pts.map((p) => p.rank);
+  const min = Math.min(...ranks), max = Math.max(...ranks);
+  const span = Math.max(max - min, 1);
+  const x = (i) => padX + (i * (W - padX * 2)) / (pts.length - 1);
+  const y = (r) => padTop + ((r - min) / span) * (H - padTop - padBottom);
+  const line = pts.map((p, i) => `${x(i).toFixed(1)},${y(p.rank).toFixed(1)}`).join(' ');
+  const dots = pts.map((p, i) =>
+    `<circle cx="${x(i)}" cy="${y(p.rank)}" r="4" fill="#38e1c6"/>
+     <text x="${x(i)}" y="${y(p.rank) - 9}" fill="#9aa6c7" font-size="12" text-anchor="middle">${p.rank}위</text>`).join('');
+  // x축 날짜 라벨: 최대 8개까지만, 첫/마지막 날짜는 항상 표시
+  const step = Math.max(1, Math.ceil(pts.length / 8));
+  const labelIdx = [];
+  for (let i = 0; i < pts.length; i += step) labelIdx.push(i);
+  const last = pts.length - 1;
+  if (labelIdx[labelIdx.length - 1] !== last) {
+    if (last - labelIdx[labelIdx.length - 1] >= Math.ceil(step / 2)) labelIdx.push(last);
+    else labelIdx[labelIdx.length - 1] = last;
+  }
+  const axisY = H - padBottom + 8;
+  const xLabels = labelIdx.map((i) =>
+    `<line x1="${x(i)}" y1="${axisY - 4}" x2="${x(i)}" y2="${axisY}" stroke="#2a3766" stroke-width="1"/>
+     <text x="${x(i)}" y="${H - 6}" fill="#7c88ad" font-size="12" text-anchor="middle">${fmtWeekShort(pts[i].week_start)}</text>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="순위 추이 그래프">
+    <line x1="${padX}" y1="${axisY}" x2="${W - padX}" y2="${axisY}" stroke="#202a4d" stroke-width="1"/>
+    <polyline points="${line}" fill="none" stroke="#6d8dff" stroke-width="3" stroke-linejoin="round"/>${dots}${xLabels}</svg>`;
+}
+
+// 날짜·순위·전체 브랜드 수 표 (최근 날짜가 위로)
+function trendTable(points) {
+  const pts = sortedTrendPoints(points);
+  if (pts.length < 2) return '';
+  const rows = pts.map((p, i) => {
+    const prev = pts[i - 1];
+    let change = '<span class="flat">-</span>';
+    if (prev) {
+      const diff = prev.rank - p.rank; // 양수면 순위 상승
+      change = diff > 0 ? `<span class="up">▲ ${diff}</span>`
+        : diff < 0 ? `<span class="down">▼ ${-diff}</span>`
+        : '<span class="flat">- 0</span>';
+    }
+    return `<tr><td>${fmtWeekFull(p.week_start)}</td>
+      <td class="rank-cell">${p.rank}위</td>
+      <td>${p.total != null ? num(p.total) + '개' : '-'}</td>
+      <td>${change}</td></tr>`;
+  }).reverse().join('');
+  return `<div class="trend-table-wrap"><table class="trend-table">
+    <thead><tr><th>날짜 (주 시작)</th><th>순위</th><th>전체 브랜드</th><th>전주 대비</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`;
+}
+
+
+function prettyModel(id) {
+  const raw = String(id || '').split('/').pop() || '';
+  return raw.split('-').map((w) => {
+    if (/^gpt$/i.test(w)) return 'GPT';
+    if (/^\d+(\.\d+)?$/.test(w)) return w;
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  }).join(' ').replace(/^GPT (\d)/, 'GPT-$1');
+}
+function shortModel(id) {
+  return prettyModel(id)
+    .replace(/GPT-\d+(\.\d+)?/, 'GPT')
+    .split(' ').filter((w) => !/^\d+(\.\d+)?$/.test(w))
+    .slice(0, 3).join(' ');
+}
+// 순위는 낮을수록 좋음: 1위=100%, 순위가 낮아질수록 짧아지는 막대
+function rankBar(rank) {
+  if (rank == null || !(rank > 0)) return { width: 0, color: 'transparent' };
+  const width = Math.max(6, 100 / (1 + (rank - 1) * 0.35));
+  const color = rank <= 2 ? 'linear-gradient(90deg,#38e1c6,#4ade80)'
+    : rank <= 4 ? 'linear-gradient(90deg,#6d8dff,#38e1c6)'
+    : rank <= 7 ? 'linear-gradient(90deg,#ffc857,#ffb37a)'
+    : 'linear-gradient(90deg,#ff7a90,#ffb37a)';
+  return { width, color };
+}
+// 모델별 차트도 존재감 점수와 같은 기준으로: 주요 업종 질문만 집계한다.
+// 주요 업종 질문이 없으면 전체 질문으로 폴백한다.
+function mainIndustryQuestions(data, mainCat) {
+  const questions = data.questions || [];
+  if (!mainCat) return { questions, isMainOnly: false };
+  const mainTokens = coreTokens(mainCat.key);
+  const main = questions.filter((q) =>
+    [...coreTokens(q.slug)].some((t) => mainTokens.has(t)));
+  return main.length ? { questions: main, isMainOnly: true }
+    : { questions, isMainOnly: false };
+}
+function aggregateModels(questions) {
+  const byModel = new Map();
+  for (const q of questions || []) {
+    for (const m of q.models || []) {
+      const cur = byModel.get(m.model_id) ||
+        { model_id: m.model_id, trials: 0, mentions: 0, rankSum: 0, rankWeight: 0 };
+      cur.trials += m.trials || 0;
+      cur.mentions += m.mentions || 0;
+      if (m.mean_rank != null && m.mentions > 0) {
+        cur.rankSum += m.mean_rank * m.mentions;
+        cur.rankWeight += m.mentions;
+      }
+      byModel.set(m.model_id, cur);
+    }
+  }
+  return [...byModel.values()]
+    .map((m) => ({ ...m, meanRank: m.rankWeight ? m.rankSum / m.rankWeight : null,
+      mentionRate: m.trials ? m.mentions / m.trials : null }))
+    .sort((a, b) => (a.meanRank ?? Infinity) - (b.meanRank ?? Infinity));
+}
+function modelChartHtml(models, basis) {
+  if (!models.length) return '';
+  const rows = models.map((m) => {
+    const bar = rankBar(m.meanRank);
+    return `<div class="mrow">
+      <div class="mname">${esc(prettyModel(m.model_id))}</div>
+      <div class="mtrack" role="img" aria-label="${esc(prettyModel(m.model_id))} 평균 ${m.meanRank ? m.meanRank.toFixed(1) + '위' : '언급 없음'}">
+        <i style="width:${bar.width.toFixed(1)}%;background:${bar.color}"></i></div>
+      <div class="mval">${m.meanRank ? `<b>평균 ${m.meanRank.toFixed(1)}위</b>` : '<b>언급 없음</b>'}
+        · 언급률 ${pct(m.mentionRate)} (${num(m.mentions)}/${num(m.trials)}회)</div>
+    </div>`;
+  }).join('');
+  return `<section><h2>🤖 AI 모델별 평균 순위 <span class="hint">막대가 길수록 1위에 가까워요 · 언급 수 가중 평균</span></h2>
+    <div class="card"><div class="mchart">${rows}</div>
+    <p class="mnote">${basis && basis.isMainOnly
+      ? `주요 업종 ‘${esc(basis.mainCat.name_ko)}’ 관련 질문 ${num(basis.count)}개만 집계했어요. 본업과 무관한 질문은 빼고, 어떤 AI가 이 브랜드를 잘 추천하는지 보여줍니다.`
+      : '측정 질문 전체에서 모델별로 집계했어요. 어떤 AI가 이 브랜드를 잘 추천하는지 한눈에 볼 수 있습니다.'}</p>
+    </div></section>`;
+}
+
+function buildTips(data, score) {
+  const tips = [];
+  const reading = data.entity?.site?.reading || {};
+  const crawlers = reading.crawlers || {};
+  const closed = Object.entries(crawlers).filter(([, v]) => v === 'closed').map(([k]) => k);
+  if (closed.length) {
+    tips.push({ ic: '🚫', text: `AI 크롤러(${closed.join(', ')}) 접근이 차단돼 있어요. robots.txt에서 허용하면 AI가 브랜드 정보를 직접 읽어갈 수 있습니다.` });
+  } else if (Object.keys(crawlers).length) {
+    tips.push({ ic: '✅', text: '주요 AI 크롤러 접근이 열려 있어요. AI가 사이트 내용을 읽어가는 데 문제가 없습니다.' });
+  }
+  if (reading.llms_txt === false || reading.llms_txt === 'missing' || reading.llms_txt == null) {
+    tips.push({ ic: '📄', text: 'llms.txt가 없어요. 브랜드 소개·핵심 페이지를 정리한 llms.txt를 두면 AI가 정확히 인용하기 쉬워집니다.' });
+  }
+  if (reading.sitemap === false || reading.sitemap === 'missing') {
+    tips.push({ ic: '🗺️', text: '사이트맵이 확인되지 않아요. sitemap.xml을 등록하면 AI 크롤러가 페이지를 빠짐없이 찾을 수 있습니다.' });
+  }
+  const weak = (data.questions || []).filter((q) => (q.inclusion_rate_4w ?? 1) < 0.2);
+  if (weak.length) {
+    tips.push({ ic: '🎯', text: `등장률이 20% 미만인 질문이 ${weak.length}개예요. 그 질문에 답하는 콘텐츠(비교·추천 가이드)를 만들면 AI 답변에 들어갈 확률이 올라갑니다.` });
+  }
+  if (score < 50) {
+    tips.push({ ic: '📣', text: '주요 업종 질문에서의 존재감 점수가 낮은 편이에요. 리뷰·비교 기사·커뮤니티 언급처럼 AI가 인용할 제3자 출처를 늘리는 게 우선입니다.' });
+  } else if (score >= 85) {
+    tips.push({ ic: '🏆', text: '이미 AI 추천 강자예요. 약점 질문만 보완하면 1위 자리를 굳힐 수 있습니다.' });
+  }
+  const sources = data.sources || [];
+  if (sources.length && sources.length < 5) {
+    tips.push({ ic: '🔗', text: `AI가 인용하는 출처가 ${sources.length}곳으로 적어요. 다양한 매체·플랫폼에 브랜드 정보가 퍼질수록 안정적으로 언급됩니다.` });
+  }
+  return tips;
+}
+
+function questionHtml(q) {
+  const models = [...(q.models || [])]
+    .sort((a, b) => (a.mean_rank ?? Infinity) - (b.mean_rank ?? Infinity))
+    .map((m) => {
+      const mentioned = m.mentions > 0 && m.mean_rank != null;
+      const bar = rankBar(mentioned ? m.mean_rank : null);
+      return `<div class="qmodel${mentioned ? '' : ' zero'}">
+        <span class="qn">${esc(shortModel(m.model_id))}</span>
+        <span class="qtrack"><i style="width:${bar.width.toFixed(1)}%;background:${bar.color}"></i></span>
+        <span class="qv">${mentioned ? `<b>${Number(m.mean_rank).toFixed(1)}위</b> · ${num(m.mentions)}회` : '언급 없음'}</span>
+      </div>`;
+    }).join('');
+  return `<div class="q">
+    <div class="qt">${esc(q.text)}</div>
+    <div class="qm">
+      <span>등장률 <span class="pct ${pctClass(q.inclusion_rate_4w ?? 0)}">${pct(q.inclusion_rate_4w)}</span></span>
+      ${q.mean_rank ? `<span>평균 ${Number(q.mean_rank).toFixed(1)}위</span>` : ''}
+    </div>
+    <div class="bar"><i style="width:${Math.min(100, (q.inclusion_rate_4w ?? 0) * 100)}%"></i></div>
+    ${models ? `<div class="qmodels">${models}</div>` : ''}
+  </div>`;
+}
+
+function renderDiagnosis(data) {
+  clearStatus();
+  const e = data.entity || {};
+  const s = e.score_summary || {};
+  const rate = s.inclusion_rate_4w ?? 0;
+  const scored = computeScore(data);
+  const score = scored.score;
+  const grade = gradeOf(score);
+  const cats = [...(data.categories || [])].sort((a, b) =>
+    (b.level - a.level) || ((a.rank ?? 999) - (b.rank ?? 999)));
+  const mainCat = scored.mainCat || cats.find((c) => c.level >= 3) || cats[0];
+  const questions = [...(data.questions || [])].sort(
+    (a, b) => (b.inclusion_rate_4w ?? 0) - (a.inclusion_rate_4w ?? 0));
+  const strong = questions.slice(0, 5);
+  const weak = questions.slice(-5).reverse().filter((q) => !strong.includes(q));
+  const comps = (data.co_mentions || []).slice(0, 8);
+  const sources = (data.sources || []).slice(0, 10);
+  const crawlers = e.site?.reading?.crawlers || {};
+  const tips = buildTips(data, score);
+  const trend = (data.trend || []).find((t) => (t.points || []).length >= 2) || (data.trend || [])[0];
+  const trendPts = sortedTrendPoints(trend?.points);
+
+  lastDiagnosis = { name: e.name, score, grade: grade.label, rate,
+    mainCat, mainRate: scored.mainRate, isFallback: scored.isFallback,
+    mentions: s.mentions_4w, questions: s.questions };
+
+  const circumference = 2 * Math.PI * 72;
+  $('#result').innerHTML = `
+  <section><div class="card hero">
+    <div>
+      <div class="score-ring">
+        <svg width="170" height="170" viewBox="0 0 170 170">
+          <circle cx="85" cy="85" r="72" fill="none" stroke="#202a4d" stroke-width="13"/>
+          <circle cx="85" cy="85" r="72" fill="none" stroke="url(#g)" stroke-width="13"
+            stroke-linecap="round" stroke-dasharray="${circumference}"
+            stroke-dashoffset="${circumference * (1 - Math.min(score, 100) / 100)}"/>
+          <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#6d8dff"/><stop offset="1" stop-color="#38e1c6"/>
+          </linearGradient></defs>
+        </svg>
+        <div class="score-num"><b>${score}</b><span>AI 존재감 점수 / 100</span></div>
+      </div>
+      <div style="text-align:center"><span class="grade" style="color:${grade.color};background:${grade.bg}">${grade.label}</span></div>
+      ${scored.isFallback
+        ? `<p class="score-basis">전체 질문 등장률 ${pct(rate)} 기준 점수예요.</p>`
+        : `<p class="score-basis">주요 업종 <b>‘${esc(mainCat.name_ko)}’</b> 질문 중심 가중 평균이에요.<br>
+            주요 업종 등장률 <b>${pct(scored.mainRate)}</b> · 전체 등장률 ${pct(rate)}</p>
+          <details class="score-how"><summary>점수는 어떻게 계산하나요?</summary>
+            <p>모든 질문에 같은 비중을 두지 않아요. 주요 업종 ‘${esc(mainCat.name_ko)}’과 관련된 질문
+            ${num(scored.mainCount)}개에 가중치 3, 다른 세부 업종 질문에 1, 그 외 질문에 0.3을 주고,
+            시행 수가 많은 질문일수록 더 반영해 등장률을 가중 평균한 값이에요.
+            그래서 본업과 무관한 질문 때문에 점수가 희석되지 않습니다.</p></details>`}
+    </div>
+    <div>
+      <div class="brand-name">${esc(e.name)}</div>
+      ${e.description ? `<p class="brand-desc">${esc(e.description)}</p>` : ''}
+      ${e.website ? `<p class="brand-desc"><a href="https://${esc(e.website)}" target="_blank" rel="noopener">${esc(e.website)}</a></p>` : ''}
+      <div class="statgrid">
+        <div class="stat"><div class="v">${pct(rate)}</div><div class="k">전체 질문 등장률 (4주)</div></div>
+        ${scored.mainRate != null ? `<div class="stat"><div class="v">${pct(scored.mainRate)}</div><div class="k">주요 업종 등장률</div></div>` : ''}
+        <div class="stat"><div class="v">${mainCat ? mainCat.rank + '위' : '-'}</div>
+          <div class="k">${mainCat ? esc(mainCat.name_ko) + ' · 전체 ' + num(mainCat.total) + '개 중' : '대표 카테고리'}</div></div>
+        <div class="stat"><div class="v">${num(s.mentions_4w)}회</div><div class="k">언급 수 (4주)</div></div>
+        <div class="stat"><div class="v">${num(s.questions)}개</div><div class="k">측정 질문 수</div></div>
+        <div class="stat"><div class="v">${num(s.trials_4w)}회</div><div class="k">AI 질문 시행 수 (4주)</div></div>
+        ${e.site?.cited_answers != null ? `<div class="stat"><div class="v">${num(e.site.cited_answers)}회</div><div class="k">자사 사이트 인용</div></div>` : ''}
+      </div>
+    </div>
+  </div></section>
+
+  ${cats.length ? `<section><h2>카테고리별 순위 <span class="hint">세부 카테고리 우선</span></h2>
+    <div class="card">${cats.map((c) => `
+      <div class="row"><div class="main">
+        <div class="title">${esc(c.name_ko)}</div>
+        <div class="desc">질문 ${num(c.questions)}개 · 언급 ${num(c.mentions_4w)}회${c.score != null ? ' · 점수 ' + Number(c.score).toFixed(2) : ''}</div>
+      </div><div class="side"><span class="rank">${c.rank ?? '-'}위</span> <small>/ ${num(c.total)}</small></div></div>`).join('')}
+    </div></section>` : ''}
+
+  ${trend && trendPts.length >= 2 ? `<section><h2>순위 추이 <span class="hint">${esc(trend.category?.name_ko || '')} · 주 단위</span></h2>
+    <div class="card">${sparkline(trendPts)}
+      <p class="trend-note">${fmtWeekFull(trendPts[0].week_start)}부터 ${fmtWeekFull(trendPts[trendPts.length - 1].week_start)}까지
+      최근 ${trendPts.length}주 동안 ${trendPts[0].rank}위 → ${trendPts[trendPts.length - 1].rank}위
+      ${trendPts[trendPts.length - 1].rank < trendPts[0].rank ? '📈 순위가 오르고 있어요.' :
+        trendPts[trendPts.length - 1].rank > trendPts[0].rank ? '📉 순위가 내려가고 있어요.' : '순위가 유지되고 있어요.'}</p>
+      ${trendTable(trendPts)}
+    </div></section>` : ''}
+
+  ${(() => { const basis = mainIndustryQuestions(data, mainCat); return modelChartHtml(aggregateModels(basis.questions), { ...basis, mainCat, count: basis.questions.length }); })()}
+
+  ${strong.length ? `<section><h2>💪 강점 질문 <span class="hint">AI가 이 브랜드를 잘 추천하는 질문</span></h2>
+    <div class="card">${strong.map(questionHtml).join('')}</div></section>` : ''}
+
+  ${weak.length ? `<section><h2>🎯 약점·기회 질문 <span class="hint">등장률이 낮아 공략할 가치가 있는 질문</span></h2>
+    <div class="card">${weak.map(questionHtml).join('')}</div></section>` : ''}
+
+  ${comps.length ? `<section><h2>함께 언급되는 경쟁 브랜드 <span class="hint">눌러서 바로 진단</span></h2>
+    <div class="comp">${comps.map((c) => `
+      <button type="button" data-comp="${esc(c.id)}">
+        <div class="n">${esc(c.name)}</div>
+        <div class="m">같은 답변에 ${num(c.answers)}회 · 질문 ${num(c.questions)}개</div>
+      </button>`).join('')}
+    </div></section>` : ''}
+
+  ${sources.length ? `<section><h2>AI가 인용하는 출처</h2>
+    <div class="card">${sources.map((src) => `
+      <div class="row"><div class="main">
+        <div class="title">${esc(src.domain)}</div>
+        <div class="desc">${esc(src.type || '')} · 질문 ${num(src.questions)}개에서 인용</div>
+      </div><div class="side"><span class="rank">${num(src.answers)}</span> <small>회</small></div></div>`).join('')}
+    </div></section>` : ''}
+
+  <section><h2>AI 크롤러 접근 상태 &amp; 개선 팁</h2>
+    <div class="card">
+      ${Object.keys(crawlers).length ? `<div class="crawler">${Object.entries(crawlers).map(([k, v]) => `
+        <div class="crawl"><b>${esc(k)}</b><span class="${v === 'open' ? 'open' : 'closed'}">${v === 'open' ? '● 접근 허용' : '● 차단됨'}</span></div>`).join('')}
+      </div>` : '<p style="color:var(--muted)">크롤러 접근 정보를 확인할 수 없어요.</p>'}
+      <div class="tips">${tips.map((t) => `<div class="tip"><span class="ic">${t.ic}</span><span>${esc(t.text)}</span></div>`).join('')}</div>
+    </div></section>
+
+  <section><div class="share">
+    <button type="button" class="btn" id="copyBtn">📋 결과 요약 복사하기</button>
+    <button type="button" class="btn ghost" id="againBtn">다른 브랜드 진단하기</button>
+  </div></section>`;
+
+  document.querySelectorAll('[data-comp]').forEach((b) =>
+    b.addEventListener('click', () => diagnose(b.dataset.comp)));
+  $('#againBtn').addEventListener('click', () => {
+    $('#q').value = ''; $('#q').focus();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  $('#copyBtn').addEventListener('click', async (ev) => {
+    const d = lastDiagnosis;
+    const text = [
+      `🔍 내 브랜드 AI 순위 진단 — ${d.name}`,
+      `AI 존재감 점수: ${d.score}/100 (${d.grade})${d.isFallback ? '' : ' · 주요 업종 질문 중심 가중 평균'}`,
+      d.mainRate != null ? `주요 업종 등장률: ${pct(d.mainRate)} · 전체 질문 등장률(최근 4주): ${pct(d.rate)}`
+        : `전체 질문 등장률(최근 4주): ${pct(d.rate)}`,
+      d.mainCat ? `주요 업종 ${d.mainCat.name_ko}: ${d.mainCat.rank}위 / 전체 ${num(d.mainCat.total)}개` : null,
+      `언급 ${num(d.mentions)}회 · 측정 질문 ${num(d.questions)}개`,
+      `데이터 출처: GenRank (genrank.com)`,
+    ].filter(Boolean).join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      ev.target.textContent = '✅ 복사됐어요!';
+    } catch (_) {
+      prompt('아래 내용을 복사하세요:', text);
+    }
+    setTimeout(() => { ev.target.textContent = '📋 결과 요약 복사하기'; }, 2000);
+  });
+}
+</script>
+</body>
+</html>
