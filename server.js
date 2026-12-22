@@ -59,7 +59,7 @@ async function proxyGenRank(res, cacheKey, apiPath) {
   let upstream;
   try {
     upstream = await fetch(API_BASE + apiPath, {
-      headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
+      headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json', 'User-Agent': 'genrank-brand-diagnosis/1.0' },
     });
   } catch (e) {
     return sendJson(res, 502, {
