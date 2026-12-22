@@ -234,11 +234,28 @@ $('#searchForm').addEventListener('submit', (e) => {
   if (q) search(q);
 });
 
+function sortCandidates(q, entities) {
+  const norm = (v) => String(v || '').replace(/\s+/g, '').toLowerCase();
+  const nq = norm(q);
+  const rankOf = (e) => {
+    const name = norm(e.name);
+    if (name === nq) return 0;
+    if ((e.aliases || []).some((a) => norm(a) === nq)) return 1;
+    if (name.startsWith(nq)) return 2;
+    if (name.includes(nq)) return 3;
+    return 4;
+  };
+  return [...entities].sort((a, b) =>
+    rankOf(a) - rankOf(b) ||
+    (b.score_summary?.inclusion_rate_4w || 0) - (a.score_summary?.inclusion_rate_4w || 0) ||
+    (b.score_summary?.mentions_4w || 0) - (a.score_summary?.mentions_4w || 0));
+}
+
 async function search(q) {
   loading(`‘${q}’ 브랜드를 찾고 있어요…`);
   try {
     const data = await api('/api/search?q=' + encodeURIComponent(q));
-    const entities = data.entities || [];
+    const entities = sortCandidates(q, data.entities || []);
     if (!entities.length) {
       return showError(`‘${q}’ 브랜드를 찾지 못했어요. 다른 이름으로 검색해보세요.`);
     }

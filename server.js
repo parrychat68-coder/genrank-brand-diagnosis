@@ -73,6 +73,62 @@ async function proxyGenRank(res, cacheKey, apiPath) {
   res.end(body);
 }
 
+
+async function fetchGenRank(apiPath) {
+  const apiKey = process.env.GENRANK_API_KEY;
+  const upstream = await fetch(API_BASE + apiPath, {
+    headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json', 'User-Agent': 'genrank-brand-diagnosis/1.0' },
+  });
+  const text = await upstream.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch {}
+  return { status: upstream.status, ok: upstream.ok, text, data };
+}
+
+async function handleSearch(res, q) {
+  if (!process.env.GENRANK_API_KEY) {
+    return sendJson(res, 503, {
+      error: 'api_key_missing',
+      message: '서버에 GENRANK_API_KEY 환경변수가 설정되지 않았습니다. 배포 환경변수에 GenRank API 키를 등록한 뒤 다시 시도해주세요.',
+    });
+  }
+  const cacheKey = `search:${q.toLowerCase()}`;
+  const cached = cache.get(cacheKey);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+    res.writeHead(cached.status, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(cached.body);
+  }
+  let search;
+  try {
+    search = await fetchGenRank(`/entities/search?q=${encodeURIComponent(q)}&language=ko&limit=20`);
+  } catch (e) {
+    return sendJson(res, 502, {
+      error: 'upstream_unreachable',
+      message: 'GenRank API에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.',
+    });
+  }
+  if (!search.ok || !search.data) {
+    res.writeHead(search.status, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(search.text);
+  }
+  const entities = Array.isArray(search.data.entities) ? search.data.entities : [];
+  // 검색어와 정확히 같은 slug의 엔티티가 있으면 맨 앞에 합친다 (검색 결과에 없을 수 있음)
+  try {
+    const slugRes = await fetchGenRank(`/entities/${encodeURIComponent(q)}?language=ko`);
+    if (slugRes.ok && slugRes.data) {
+      const exact = slugRes.data.entity || (slugRes.data.id ? slugRes.data : null);
+      if (exact && exact.id) {
+        const rest = entities.filter((e) => e.id !== exact.id);
+        search.data.entities = [exact, ...rest];
+      }
+    }
+  } catch {}
+  const body = JSON.stringify(search.data);
+  cache.set(cacheKey, { at: Date.now(), status: 200, body });
+  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+  return res.end(body);
+}
+
 function serveStatic(req, res, pathname) {
   const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
   const filePath = path.join(PUBLIC_DIR, rel);
@@ -107,11 +163,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/search') {
       const q = (url.searchParams.get('q') || '').trim();
       if (!q) return sendJson(res, 400, { error: 'missing_q', message: '브랜드명을 입력해주세요.' });
-      return proxyGenRank(
-        res,
-        `search:${q.toLowerCase()}`,
-        `/entities/search?q=${encodeURIComponent(q)}&language=ko`
-      );
+      return handleSearch(res, q);
     }
     if (url.pathname === '/api/overview') {
       const id = (url.searchParams.get('id') || '').trim();
